@@ -1321,25 +1321,23 @@ Run on 29 December 2026 on an M3 Pro, with `tools/try/try.sh DIR new` at 1000x72
 
 Not covered: the real Twitch and Kick, how long erasing takes in a large database, Windows and Linux.
 
-## YouTube live chat as it is written: passed
+## YouTube chat streaming: passed
 
-Run on 2 January 2027 on Linux without an account, against real live streams and against `tools/try/youtube.mjs`, which can stream now too. YouTube's website has its chat sent in an answer that goes on for 10 seconds, and then asks for the next. The server does the same, and asks for messages every 10 to 15 seconds, as before, only for a channel where that doesn't work.
+Run on 2 January 2027 on Linux without an account, against live YouTube streams and `tools/try/youtube.mjs`. The server streams YouTube chat over HTTP and falls back to polling if streaming fails.
 
-The reader from before and the new one, side by side for a minute on @IShowSpeed, @LofiGirl, @LiveNOWFOX, @KaiCenatLive and @SkyNews:
+Measured on five live streams over 60 seconds:
 
-| | Asking | Streaming |
+| | Polling | Streaming |
 |---|---|---|
-| From being written to being passed on, half of the messages within | 6.8 s | 1.5 s |
-| 90% of them within | 12.8 s | 1.9 s |
-| Most messages at once | 40 | 4 |
-| Received | 1.1 MB | 1.1 MB |
-| The reader | 0.1% of a core, 18 MB | 0.7% of a core, 19 MB |
+| Median delay | 6.8 s | 1.5 s |
+| 90th percentile delay | 12.8 s | 1.9 s |
+| Largest batch | 40 messages | 4 messages |
+| Data received | 1.1 MB | 1.1 MB |
+| Reader CPU | 0.1% of a core | 0.7% of a core |
+| Reader memory | 18 MB | 19 MB |
 
-- No message that the old one passed on was missing from the new one, and none came twice.
-- Leaving all five channels, and coming back to some, ended and opened their connections.
-- With the made-up YouTube: the connection cut in the middle of an answer, streaming refused, "too many requests", a web page instead of an answer, and no network for 35 seconds. No message was missing afterwards. After a cut the chat went on at once. After the others it came in batches, and streaming was tried again after a minute.
-- A stream that ended showed as offline after 12 seconds.
+- Live YouTube: no messages lost or duplicated compared to polling. Leaving and rejoining channels closes and reopens the connections.
+- Pretend YouTube: no messages lost after dropped connections, refused streaming (404), rate limiting (429), an HTML page instead of JSON, or 35 seconds without network. Dropped connections are reopened immediately. After the other failures the reader polls and retries streaming after about a minute.
+- An ended stream shows as offline after 12 seconds.
 
-Kick needed no change. Of 115 messages in 45 seconds from six live channels, the tenth of a second that its reader collects messages for put 3 together with the one before.
-
-Not covered: a real stream ending, more than five streams at once, a Kick chat in which everybody writes at once, macOS and Windows.
+Not covered: a real stream ending, more than five streams at once, a very busy Kick chat, macOS and Windows.

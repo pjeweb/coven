@@ -211,29 +211,29 @@ fn tube_heard(v: std.json.Value, now_ms: i64) -> Heard {
     out
 }
 
-/// Takes the whole objects out of a JSON array that is still arriving and leaves the unfinished one. None when it is
-/// something else.
-fn take_items(mut rx: std.bytes.Bytes) -> Option<Vec<str>> {
+/// Removes the complete objects from a partially received JSON array and keeps the incomplete rest in `rx`. None if the
+/// data isn't an array of objects.
+fn take_json_objects(mut rx: std.bytes.Bytes) -> Option<Vec<str>> {
     let out: Vec<str> = []
     let b = rx.view_of()
     let from: u64 = 0
-    let deep: u64 = 0
-    let in_text = false
+    let depth: u64 = 0
+    let in_string = false
     let escaped = false
     for i in 0..b.len {
         let c = b[i]
-        if in_text {
-            if escaped { escaped = false } else if c == '\\' { escaped = true } else if c == '"' { in_text = false }
+        if in_string {
+            if escaped { escaped = false } else if c == '\\' { escaped = true } else if c == '"' { in_string = false }
         } else if c == '{' {
-            if deep == 0 { from = i }
-            deep += 1
-        } else if deep == 0 {
+            if depth == 0 { from = i }
+            depth += 1
+        } else if depth == 0 {
             if !(c == '[' || c == ',' || c == ']' || c == ' ' || c == '\r' || c == '\n') { return .None }
             from = i + 1
-        } else if c == '"' { in_text = true }
+        } else if c == '"' { in_string = true }
         else if c == '}' {
-            deep -= 1
-            if deep == 0 { out.push(std.text.from_utf8_lossy(b[from..i + 1])); from = i + 1 }
+            depth -= 1
+            if depth == 0 { out.push(std.text.from_utf8_lossy(b[from..i + 1])); from = i + 1 }
         }
     }
     if from > 0 { rx.consume(from) }

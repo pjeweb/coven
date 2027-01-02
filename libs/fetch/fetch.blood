@@ -19,12 +19,12 @@ pub fn Site.close(move s: Site) needs { wire.NativeWire } {
     for w in move line { wire.Wire.close(move w) }
 }
 
-fn Site.address(s: Site) -> str { if s.port == (if s.tls { 443 } else { 80 }) { s.host.clone() } else { "${s.host}:${s.port}" } }
+fn Site.host_header(s: Site) -> str { if s.port == (if s.tls { 443 } else { 80 }) { s.host.clone() } else { "${s.host}:${s.port}" } }
 
 /// Asks for `path`. `headers` are whole lines, each ending in CRLF; a `body` makes it a POST unless
 /// `method` says otherwise. Fails when the answer is bigger than `limit`.
 pub fn Site.ask(mut s: Site, path: str, headers: str, body: str, limit: u64, method: str = "") -> Reply needs { wire.NativeWire, std.sys.Clock } fails { wire.Fault } {
-    let text = question(s.address(), path, headers, body, method)
+    let text = request_text(s.host_header(), path, headers, body, method)
     let begun = false
     // A kept connection may have been closed meanwhile; then a new one gets the same question. Any
     // other trouble may mean it was heard, and asking twice could say something twice.
@@ -35,7 +35,7 @@ pub fn Site.ask(mut s: Site, path: str, headers: str, body: str, limit: u64, met
     match (try s.exchange(text, limit, mut begun)) { .Ok(r) => r, .Err(f) => { s.hang_up(); fail f } }
 }
 
-fn question(host: str, path: str, headers: str, body: str, method: str) -> str {
+fn request_text(host: str, path: str, headers: str, body: str, method: str) -> str {
     let verb = if !method.is_empty() { method.clone() } else if body.is_empty() { "GET" } else { "POST" }
     // Some servers refuse a POST that doesn't say it is empty.
     let length = if body.is_empty() && verb != "POST" { "" } else { "Content-Length: ${body.len()}\r\n" }
@@ -119,8 +119,8 @@ fn read_body(b: [u8], h: Head) -> Option<std.bytes.Bytes> fails { wire.Fault } {
     }
 }
 
-/// Where the bytes of the chunk at `at` start and how many they are, or none when more must arrive first. The last
-/// chunk has none, and "starts" where the whole answer ends.
+/// Parses the chunk at `at` and returns the offset and size of its data, or none if it is incomplete. For the final,
+/// empty chunk the offset is the end of the response body.
 fn read_chunk(b: [u8], at: u64) -> Option<(u64, u64)> fails { wire.Fault } {
     let i = at
     let size: u64 = 0

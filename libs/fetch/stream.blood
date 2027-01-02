@@ -1,13 +1,13 @@
-/// Reads an answer while it is still arriving, from a server that keeps adding to it.
+/// Streaming HTTP responses: the body is read incrementally while the server is still sending it.
 namespace fetch
 
-/// One connection, which takes one question at a time; `close` must be called once.
+/// A connection that handles one request at a time. `close` must be called exactly once.
 pub linear struct Stream { priv host: str, priv line: wire.Wire, priv rx: std.bytes.Bytes, priv head: Option<Head> }
 
-/// Connects to the server of `s`, apart from the connection that `s` has.
+/// Opens a new connection to the host of `s`, separate from the one `s` keeps.
 pub fn Stream.open(s: Site) -> Stream needs { wire.NativeWire } fails { wire.Fault } {
     let line = wire.Wire.open(s.host, s.port, s.tls, 10000)?
-    Stream { host: s.address(), line, rx: std.bytes.Bytes.new(), head: .None }
+    Stream { host: s.host_header(), line, rx: std.bytes.Bytes.new(), head: .None }
 }
 
 pub fn Stream.close(move s: Stream) needs { wire.NativeWire } {
@@ -15,19 +15,19 @@ pub fn Stream.close(move s: Stream) needs { wire.NativeWire } {
     wire.Wire.close(move line)
 }
 
-/// Asks for `path`, with `headers` and `body` as for `Site.ask`. The answer before must have ended.
+/// Sends a request; `headers` and `body` are as for `Site.ask`. The previous response must be complete.
 pub fn Stream.ask(mut s: Stream, path: str, headers: str, body: str) needs { wire.NativeWire } fails { wire.Fault } {
     s.rx.clear()
     s.head = .None
-    s.line.send(question(s.host, path, headers, body, ""))?
+    s.line.send(request_text(s.host, path, headers, body, ""))?
 }
 
-/// The answer's status, or 0 until its first lines are here.
+/// The response status, or 0 until the headers have been received.
 pub fn Stream.status(s: Stream) -> u64 { if s.head is .Some(h) { h.status } else { 0 } }
 
-/// Appends what arrives of the answer within `timeout_ms` to `into`, and says whether that was the end of it. Fails
-/// when a piece of it is bigger than `limit`. After a fault the connection is of no more use.
-pub fn Stream.more(mut s: Stream, mut into: std.bytes.Bytes, timeout_ms: u64, limit: u64) -> bool needs { wire.NativeWire } fails { wire.Fault } {
+/// Appends the body data received within `timeout_ms` to `into` and returns true once the response is complete. Fails
+/// if a single chunk, or a body without chunks, exceeds `limit`. The connection can't be reused after a fault.
+pub fn Stream.read(mut s: Stream, mut into: std.bytes.Bytes, timeout_ms: u64, limit: u64) -> bool needs { wire.NativeWire } fails { wire.Fault } {
     s.line.read(mut s.rx, timeout_ms)?
     if s.head.is_none() {
         let h = read_head(s.rx.view_of())? ?? { if s.rx.len() > 65536 { fail .Failed }; return false }
